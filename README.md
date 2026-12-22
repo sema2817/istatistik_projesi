@@ -56,10 +56,10 @@ python -m src.plots
 
 ## Veri Kaynağı Notu
 
-`src/preprocess.py`, veri dosyasını sırasıyla şu konumlardan arar:
-1. `C:\Users\SEMA\Desktop\train.csv`
-2. `data/train.csv`
-3. `train.csv`
+`src/preprocess.py` içindeki `resolve_data_path()` fonksiyonu veri dosyasını şu sırayla arar:
+1. `data/train.csv`
+2. `train.csv`
+3. İsteğe bağlı özel yol (`filepath` parametresi veya Streamlit kenar çubuğundaki *Özel CSV Yolu* alanı; boş bırakıldığında yukarıdaki göreli yollar kullanılır)
 
 Veri `pd.read_csv(..., parse_dates=["Order Date", "Ship Date"], dayfirst=True)` ile okunur ve `Sales` sütunu `pd.to_numeric(..., errors="coerce")` ile sayısal tipe dönüştürülür.
 
@@ -72,3 +72,8 @@ Veri `pd.read_csv(..., parse_dates=["Order Date", "Ship Date"], dayfirst=True)` 
 | 3 | Bağımsız İki Örneklem t-Testi (Welch) | Tek Yönlü (Sağ) | `Technology` kategorisinin ortalama satışı `Furniture` kategorisinden yüksek midir? |
 | 4 | Bağımlı İki Örneklem t-Testi | Tek Yönlü (Sağ) | 2017 ve 2018'de alışveriş yapan aynı müşterilerin (`n = 552`) yıllık toplam harcaması 2018'de artmış mıdır? |
 | 5 | İki Örneklem Oran z-Testi | Tek Yönlü (Sol) | `Corporate` segmentindeki hızlı teslimat (`Ship Days ≤ 2 gün`) oranı `Consumer` segmentinden düşük müdür? |
+
+## Veri Seti Kaynağı
+
+- **Kaggle:** [Superstore Sales Forecasting Dataset (`rohitsahoo/sales-forecasting`)](https://www.kaggle.com/datasets/rohitsahoo/sales-forecasting)
+- **Kısa Kaynak Notu:** Veri seti, ABD genelinde 2015–2018 yılları arasında gerçekleşen 9.800 perakende sipariş kaydını (`Order Date`, `Ship Date`, `Ship Mode`, `Segment`, `Region`, `Category`, `Sub-Category`, `Sales` vb.) içeren açık erişimli Superstore satış verisidir.

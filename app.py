@@ -79,6 +79,22 @@ st.markdown(
         margin-top: 0.5rem;
         margin-bottom: 0.75rem;
     }
+    .stTabs [data-baseweb="tab-list"] {
+        gap: 0.75rem;
+        flex-wrap: wrap;
+    }
+    .stTabs [data-baseweb="tab"] {
+        padding-left: 0.85rem;
+        padding-right: 1.15rem;
+        white-space: nowrap;
+        flex-shrink: 0;
+        overflow: visible;
+    }
+    .stTabs [data-baseweb="tab"] p {
+        overflow: visible;
+        text-overflow: clip;
+        padding-right: 0.25rem;
+    }
     </style>
     """,
     unsafe_allow_html=True,
@@ -636,7 +652,8 @@ def main() -> None:
         custom_path_input = st.text_input(
             "Özel CSV Yolu (isteğe bağlı)",
             value="",
-            placeholder=r"C:\Users\SEMA\Desktop\train.csv",
+            placeholder="data/train.csv",
+            help="Boş bırakıldığında sırasıyla data/train.csv ve train.csv kullanılır.",
         ).strip()
         data_path = custom_path_input if custom_path_input else None
 

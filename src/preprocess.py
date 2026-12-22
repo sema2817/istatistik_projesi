@@ -8,7 +8,6 @@ from typing import Dict, List, Optional, Tuple
 import numpy as np
 import pandas as pd
 
-DEFAULT_DESKTOP_PATH = Path(r"C:\Users\SEMA\Desktop\train.csv")
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 PROJECT_DATA_PATH = PROJECT_ROOT / "data" / "train.csv"
 ROOT_CSV_PATH = PROJECT_ROOT / "train.csv"
@@ -20,9 +19,9 @@ CATEGORICAL_COLS = ["Category", "Sub-Category", "Segment", "Region", "Ship Mode"
 def resolve_data_path(filepath: Optional[str | Path] = None) -> Path:
     """Veri dosyasının konumunu sırasıyla kontrol ederek döndürür."""
     candidates: List[Path] = []
-    if filepath is not None:
+    if filepath is not None and str(filepath).strip():
         candidates.append(Path(filepath))
-    candidates.extend([DEFAULT_DESKTOP_PATH, PROJECT_DATA_PATH, ROOT_CSV_PATH])
+    candidates.extend([PROJECT_DATA_PATH, ROOT_CSV_PATH])
 
     for path in candidates:
         if path.exists() and path.is_file():
@@ -159,8 +158,13 @@ def preprocess_data(
 
     missing_after = check_missing_values(df)
 
+    try:
+        display_source_path = source_path.resolve().relative_to(PROJECT_ROOT).as_posix()
+    except ValueError:
+        display_source_path = str(source_path)
+
     report: Dict[str, object] = {
-        "source_path": str(source_path),
+        "source_path": display_source_path,
         "raw_rows": raw_rows,
         "clean_rows": len(df),
         "dropped_rows": raw_rows - len(df),
