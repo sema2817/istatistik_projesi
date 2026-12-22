@@ -1,0 +1,6 @@
+﻿Test Adı,Yön,Dağılım,Test İstatistiği,df,p-değeri,α = 0.01,α = 0.05,α = 0.10,α Duyarlılığı
+Tek Örneklem Ortalama t-Testi,Çift Yönlü (Two-Sided),T,1.7012,9799.00,0.08893,H₀ Reddedilemez,H₀ Reddedilemez,H₀ Red,Karar Değişiyor
+Tek Örneklem Oran z-Testi,Çift Yönlü (Two-Sided),Z,2.0296,-,0.0424,H₀ Reddedilemez,H₀ Red,H₀ Red,Karar Değişiyor
+Bağımsız İki Örneklem t-Testi (Welch),Tek Yönlü - Sağ Kuyruk (Right-Tailed),T,3.7179,2439.73,0.000103,H₀ Red,H₀ Red,H₀ Red,Karar Sabit
+Bağımlı İki Örneklem t-Testi,Tek Yönlü - Sağ Kuyruk (Right-Tailed),T,1.6201,551.00,0.052892,H₀ Reddedilemez,H₀ Reddedilemez,H₀ Red,Karar Değişiyor
+İki Örneklem Oran z-Testi,Tek Yönlü - Sol Kuyruk (Left-Tailed),Z,-2.7385,-,0.003086,H₀ Red,H₀ Red,H₀ Red,Karar Sabit
