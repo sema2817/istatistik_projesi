@@ -1,0 +1,11 @@
+﻿Test,Rol,Gözlem Birimi,n,Test İstatistiği,p-değeri,α = 0.01,α = 0.05,α = 0.10
+T1,Ana analiz,Sipariş satırı,"9,800",1.7012,0.088930,H₀ Reddedilemez,H₀ Reddedilemez,H₀ Red
+T1,Kontrol,Sipariş başına ilk satır,"4,922",0.0018,0.998549,H₀ Reddedilemez,H₀ Reddedilemez,H₀ Reddedilemez
+T2,Ana analiz,Sipariş satırı,"9,800",2.0296,0.042400,H₀ Reddedilemez,H₀ Red,H₀ Red
+T2,Kontrol,Sipariş başına ilk satır,"4,922",0.1152,0.908277,H₀ Reddedilemez,H₀ Reddedilemez,H₀ Reddedilemez
+T3,Ana analiz,Sipariş satırı,"1,813 + 2,078",3.7179,0.000103,H₀ Red,H₀ Red,H₀ Red
+T3,Kontrol,Sipariş başına ilk satır,"853 + 1,079",2.8775,0.002039,H₀ Red,H₀ Red,H₀ Red
+T4,Ana analiz,İki yılda da alışveriş yapan müşteri,552,1.6201,0.052892,H₀ Reddedilemez,H₀ Reddedilemez,H₀ Red
+T4,Kontrol,Tüm müşteriler (alışverişsiz yıl = 0),773,2.1647,0.015360,H₀ Reddedilemez,H₀ Red,H₀ Red
+T5,Ana analiz,Sipariş,"1,491 + 2,537",-1.8721,0.030597,H₀ Reddedilemez,H₀ Red,H₀ Red
+T5,Kontrol,Sipariş satırı,"2,953 + 5,101",-2.7385,0.003086,H₀ Red,H₀ Red,H₀ Red

@@ -15,6 +15,21 @@ ROOT_CSV_PATH = PROJECT_ROOT / "train.csv"
 QUANTITATIVE_COLS = ["Sales", "Ship Days", "Order Year", "Order Month"]
 CATEGORICAL_COLS = ["Category", "Sub-Category", "Segment", "Region", "Ship Mode"]
 
+# Analizde kullanılan değişkenler: (ad, tür, açıklama, kullanıldığı yer)
+VARIABLE_TYPES = [
+    ("Sales", "Nicel, sürekli", "Sipariş satırının satış tutarı ($)", "T1, T2, T3, T4"),
+    ("Ship Days", "Nicel, kesikli", "Ship Date − Order Date: kargoya veriliş süresi (gün)", "T5"),
+    ("Order Year", "Nicel, kesikli", "Sipariş yılı (2015–2018)", "T4 (eşleştirme)"),
+    ("Order Month", "Nicel, kesikli", "Sipariş ayı (1–12)", "Betimsel analiz"),
+    ("Category", "Kategorik, nominal", "Ürün kategorisi (3 sınıf)", "T3"),
+    ("Segment", "Kategorik, nominal", "Müşteri segmenti (3 sınıf)", "T5"),
+    ("Region", "Kategorik, nominal", "Satış bölgesi (4 sınıf)", "Betimsel analiz"),
+    ("Sub-Category", "Kategorik, nominal", "Ürün alt kategorisi (17 sınıf)", "Betimsel analiz"),
+    ("Ship Mode", "Kategorik, sıralı", "Kargo hız sınıfı (4 sınıf)", "Betimsel analiz"),
+    ("Order Date, Ship Date", "Tarih", "Sipariş ve kargoya veriliş tarihleri", "Ship Days, Order Year"),
+    ("Order ID, Customer ID", "Tanımlayıcı", "Sipariş ve müşteri kimlikleri", "T4, T5 (gözlem birimi)"),
+]
+
 
 def resolve_data_path(filepath: Optional[str | Path] = None) -> Path:
     """Veri dosyasının konumunu sırasıyla kontrol ederek döndürür."""
@@ -140,9 +155,9 @@ def preprocess_data(
     df["Order Year"] = df["Order Date"].dt.year.astype(int)
     df["Order Month"] = df["Order Date"].dt.month.astype(int)
     df["Log Sales"] = np.log1p(df["Sales"].clip(lower=0))
-    df["High Value Order"] = (df["Sales"] >= 200.0).astype(int)
+    df["High Value Line"] = (df["Sales"] >= 200.0).astype(int)
 
-    # Negatif teslimat günü kontrolü
+    # Negatif kargoya veriliş süresi kontrolü
     invalid_ship_days = int((df["Ship Days"] < 0).sum())
     if invalid_ship_days > 0:
         df = df[df["Ship Days"] >= 0].copy()
@@ -166,6 +181,8 @@ def preprocess_data(
     report: Dict[str, object] = {
         "source_path": display_source_path,
         "raw_rows": raw_rows,
+        "n_orders": int(df["Order ID"].nunique()),
+        "n_customers": int(df["Customer ID"].nunique()),
         "clean_rows": len(df),
         "dropped_rows": raw_rows - len(df),
         "duplicate_rows": duplicate_rows,
@@ -182,8 +199,8 @@ def preprocess_data(
             "Order Date ve Ship Date sütunları dayfirst=True ile tarih formatına, Sales sütunu sayısal (float) tipe dönüştürüldü.",
             f"Tekrarlı satır kontrolü yapıldı ({duplicate_rows} tekrarlı satır).",
             f"Postal Code sütunundaki {postal_missing_filled} eksik değer 'Bilinmiyor' etiketiyle işaretlendi; kritik sütunlarda eksik satır sayısı: {raw_rows - len(df)}.",
-            "Türetilmiş değişkenler oluşturuldu: Ship Days (teslimat süresi - gün), Order Year, Order Month, Log Sales, High Value Order (Sales >= 200$).",
-            f"IQR yöntemiyle Sales değişkeninde {sales_outliers['Toplam Aykırı Sayısı']:,} (%{sales_outliers['Aykırı Oranı (%)']:.2f}) aykırı gözlem tespit edildi; gerçek yüksek tutarlı siparişleri temsil ettikleri için silinmeyip raporlandı ve analizlerde çarpıklık/CLT değerlendirmesi yapıldı.",
+            "Türetilmiş değişkenler oluşturuldu: Ship Days (kargoya veriliş süresi - gün), Order Year, Order Month, Log Sales, High Value Line (Sales >= 200$).",
+            f"IQR yöntemiyle Sales değişkeninde {sales_outliers['Toplam Aykırı Sayısı']:,} (%{sales_outliers['Aykırı Oranı (%)']:.2f}) aykırı gözlem tespit edildi; gerçek yüksek tutarlı satırları temsil ettikleri için silinmeyip raporlandı ve analizlerde çarpıklık/CLT değerlendirmesi yapıldı.",
         ],
     }
     return df, report

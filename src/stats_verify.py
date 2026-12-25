@@ -44,13 +44,13 @@ def verify_single_test(manual_result: Dict[str, Any], tol: float = 1e-9) -> Dict
         lib_res = stats.ttest_ind(
             inp["sample1"],
             inp["sample2"],
-            equal_var=inp["equal_var"],
+            equal_var=False,
             alternative=alt,
         )
         lib_stat = float(lib_res.statistic)
         lib_p = float(lib_res.pvalue)
         lib_fn = (
-            f"scipy.stats.ttest_ind(equal_var={inp['equal_var']}, alternative='{alt}')"
+            f"scipy.stats.ttest_ind(equal_var=False, alternative='{alt}')"
         )
     elif key == "paired_t":
         lib_res = stats.ttest_rel(inp["sample1"], inp["sample2"], alternative=alt)

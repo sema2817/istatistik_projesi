@@ -727,7 +727,7 @@ def add_appendix_steps(doc: Document, results: Dict[str, Dict[str, Any]]) -> Non
             "H₀: μ₁ ≤ μ₂; Hₐ: μ₁ > μ₂ (1: Technology, 2: Furniture).",
             "Tek yönlü, sağ kuyruk.",
             "İki bağımsız grubun ortalaması karşılaştırılmaktadır. Kitle standart sapmaları bilinmediği için örneklem varyanslarını (s₁², s₂²) kullanan iki örneklem t-testi seçilmiştir.",
-            f"Gruplar bağımsız kabul edilmiştir. Kitle varyansları bilinmediğinden s₁² ve s₂² ayrı ayrı kullanılmıştır. İki grup da sağa çarpıktır (Technology: çarpıklık = {skew3a:.2f}, {out3a:,} aykırı gözlem; Furniture: çarpıklık = {skew3b:.2f}, {out3b:,} aykırı gözlem); n₁ = {s3['n1']:,} ve n₂ = {s3['n2']:,} büyük olduğundan CLT'ye dayanılmıştır.",
+            f"Gruplar bağımsız kabul edilmiştir; ancak bu iki kategoriden ürün içeren 2,773 siparişin 473'ünde iki kategori birlikte yer almaktadır. Aynı sipariş içindeki olası korelasyon bir sınırlılık olarak not edilmiştir (ek kontrolde p = 0.000128, karar değişmemektedir). Kitle varyansları bilinmediğinden s₁² ve s₂² ayrı ayrı kullanılmıştır. İki grup da sağa çarpıktır (Technology: çarpıklık = {skew3a:.2f}, {out3a:,} aykırı gözlem; Furniture: çarpıklık = {skew3b:.2f}, {out3b:,} aykırı gözlem); n₁ = {s3['n1']:,} ve n₂ = {s3['n2']:,} büyük olduğundan CLT'ye dayanılmıştır.",
             f"s₁²/n₁ = {s3['std1']:.2f}²/{s3['n1']} = {v3a:.2f}, s₂²/n₂ = {s3['std2']:.2f}²/{s3['n2']} = {v3b:.2f}; SE = √({v3a:.2f} + {v3b:.2f}) = {s3['se']:.4f}; t = (x̄₁ − x̄₂) / SE = ({s3['mean1']:.4f} − {s3['mean2']:.4f}) / {s3['se']:.4f} = {r3['statistic']:.4f}; df = ({v3a:.2f} + {v3b:.2f})² / [{v3a:.2f}²/{s3['n1'] - 1} + {v3b:.2f}²/{s3['n2'] - 1}] = {format_df(r3['df'])}.",
             ("t > t_α,df", "P(T ≥ t)", "sağ kuyruk alanı"),
             f"Teknoloji satırlarının ortalama tutarı Mobilya satırlarından anlamlı düzeyde yüksektir (fark +${s3['diff']:.2f}). Karar üç α düzeyinde de aynıdır.",
@@ -776,6 +776,7 @@ def add_appendix_steps(doc: Document, results: Dict[str, Dict[str, Any]]) -> Non
         ]
         assert len(steps) == 11
         for no, txt in enumerate(steps, start=1):
+            txt = re.sub(r"(?<=[<>=] )-(?=\d)", "−", txt)  # negatif sayılarda tek tip eksi işareti
             p = add_step(doc, no, txt)
             p.paragraph_format.keep_together = True
             if no in (1, 10):  # başlık altında veya sayfa başında tek satır kalmasın
@@ -908,8 +909,10 @@ def build_docx_report(output_docx: Path = DOCX_OUTPUT_PATH) -> Path:
     add_h2(doc, "1.2 Eksik Değer, Tekrarlı Satır ve IQR Aykırı Değer Analizi")
     add_body(
         doc,
-        f"Ham veri {report_meta['raw_rows']:,} satır ve 18 sütundan oluşur; tekrarlı satır sayısı "
-        f"{report_meta['duplicate_rows']}'dır. Analizin dayandığı Sales, Order Date ve Ship Date sütunlarında eksik değer "
+        f"Ham veri {report_meta['raw_rows']:,} satır ve 18 sütundan oluşur. Row ID dahil edildiğinde tekrarlı satır sayısı "
+        f"{report_meta['duplicate_rows']}'dır. Row ID hariç tutulduğunda 3406 ve 3407 numaralı satırlar (US-2015-150119, $281.372) "
+        f"birebir aynıdır; bu satırlardan biri çıkarıldığında T1–T5 kararlarının hiçbiri değişmemektedir (T1 p = 0.0891, "
+        f"T2 p = 0.0442, T3 p = 0.000103). Analizin dayandığı Sales, Order Date ve Ship Date sütunlarında eksik değer "
         f"bulunmadığı için hiçbir satır çıkarılmamıştır (N = {report_meta['clean_rows']:,}). Yalnızca Postal Code sütununda "
         f"{report_meta['postal_missing_filled']} eksik değer vardır; bu satırlar silinmemiş, 'Bilinmiyor' olarak "
         f"etiketlenmiştir.",
@@ -1029,7 +1032,7 @@ def build_docx_report(output_docx: Path = DOCX_OUTPUT_PATH) -> Path:
             "T1. Tek Örneklem Ortalama t",
             "t = (x̄ − μ₀) / (s / √n)",
             "df = n − 1\n(9799)",
-            "σ bilinmiyor; n = 9,800 yeterince büyük olduğundan (CLT geçerli). Doğrulama: scipy.stats.ttest_1samp.",
+            "σ bilinmiyor; n = 9,800 yeterince büyük olduğundan CLT gereği x̄ yaklaşık normal dağılır. Doğrulama: scipy.stats.ttest_1samp.",
         ],
         [
             "T2. Tek Örneklem Oran z",
@@ -1099,16 +1102,17 @@ def build_docx_report(output_docx: Path = DOCX_OUTPUT_PATH) -> Path:
     outlier_rows = []
     for _, r in desc_csv.iterrows():
         vn = str(r["Değişken"])
+        is_year = vn == "Order Year"  # yıllar binlik ayraçsız yazılır
         basic_rows.append(
             [
                 vn,
                 f"{int(r['N']):,}",
-                f"{float(r['Ortalama']):,.2f}",
-                f"{float(r['Medyan (Q2)']):,.2f}",
+                f"{float(r['Ortalama']):.2f}" if is_year else f"{float(r['Ortalama']):,.2f}",
+                f"{float(r['Medyan (Q2)']):.0f}" if is_year else f"{float(r['Medyan (Q2)']):,.2f}",
                 f"{float(r['Varyans']):,.2f}",
                 f"{float(r['Std. Sapma']):,.2f}",
-                f"{float(r['Min']):,.3f}",
-                f"{float(r['Max']):,.2f}",
+                f"{float(r['Min']):.0f}" if is_year else f"{float(r['Min']):,.3f}",
+                f"{float(r['Max']):.0f}" if is_year else f"{float(r['Max']):,.2f}",
             ]
         )
         outlier_rows.append(
