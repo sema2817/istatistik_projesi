@@ -1,4 +1,4 @@
-"""5 zorunlu hipotez testinin ders formülleriyle manuel hesaplanması,
+"""5 zorunlu hipotez testinin formüllerle manuel hesaplanması,
 11 adımlık yapılandırılmış çıktı ve alpha in [0.01, 0.05, 0.10] karar tablosu modülü.
 """
 
@@ -9,9 +9,14 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 import pandas as pd
-from scipy.stats import levene, norm, shapiro, t as t_dist
+from scipy.stats import norm, t as t_dist
+
+from src.preprocess import detect_iqr_outliers
 
 ALPHA_LEVELS: Tuple[float, ...] = (0.01, 0.05, 0.10)
+
+# H₀'ın test yönüne göre işareti (Hₐ: ≠, >, <)
+H0_SYMBOLS = {"two-sided": "=", "greater": "≤", "less": "≥"}
 
 ALT_LABELS_TR = {
     "two-sided": "Çift Yönlü (Two-Sided)",
@@ -32,17 +37,6 @@ def _manual_var(arr: np.ndarray) -> float:
 
 def _manual_std(arr: np.ndarray) -> float:
     return math.sqrt(_manual_var(arr))
-
-
-def _manual_skew(arr: np.ndarray) -> float:
-    n = len(arr)
-    if n < 3:
-        return 0.0
-    m = _manual_mean(arr)
-    s = _manual_std(arr)
-    if s == 0:
-        return 0.0
-    return float((n / ((n - 1) * (n - 2))) * np.sum(((arr - m) / s) ** 3))
 
 
 def _compute_p_value(
@@ -145,31 +139,32 @@ def build_alpha_decision_table(
     return pd.DataFrame(rows)
 
 
-def _shapiro_note(arr: np.ndarray, label: str) -> str:
-    """Normallik kontrolü (n<=5000 için Shapiro-Wilk, büyük n için örneklem + CLT yorumu)."""
-    n = len(arr)
-    skew_val = _manual_skew(arr)
-    if n <= 5000:
-        w_stat, w_p = shapiro(arr)
-        shapiro_txt = f"Shapiro-Wilk W = {w_stat:.4f}, p = {w_p:.4g}"
-    else:
-        rng = np.random.default_rng(42)
-        sub = rng.choice(arr, size=5000, replace=False)
-        w_stat, w_p = shapiro(sub)
-        shapiro_txt = f"Shapiro-Wilk (5000 alt-örneklem) W = {w_stat:.4f}, p = {w_p:.4g}"
-    clt_txt = (
-        f"Örneklem büyüklüğü (n = {n:,} ≥ 30) yeterince büyük olduğundan Merkezi Limit Teoremi (CLT) "
-        f"gereğince örneklem ortalamasının dağılımı yaklaşık normal kabul edilebilir."
-        if n >= 30
-        else f"Örneklem büyüklüğü küçük (n = {n}) olduğundan normallik varsayımı dikkatle incelenmelidir."
+def format_df(df: float) -> str:
+    """Serbestlik derecesi: tam sayıysa ondalıksız, değilse iki basamak."""
+    return f"{df:.0f}" if float(df).is_integer() else f"{df:.2f}"
+
+
+def _shape_text(values: Sequence[float] | pd.Series, label: str) -> str:
+    """Dağılım özeti: çarpıklık, IQR aykırı değerleri ve Merkezi Limit Teoremi (CLT)."""
+    s = pd.Series(values)
+    clt = (
+        f"n = {len(s):,} yeterince büyük olduğundan Merkezi Limit Teoremi (CLT) gereği ortalamanın dağılımı yaklaşık normal kabul edilir."
+        if len(s) >= 30
+        else f"n = {len(s)} küçük olduğundan kitlenin normal dağıldığı varsayılır."
     )
-    return f"{label}: çarpıklık = {skew_val:.3f}, {shapiro_txt}. {clt_txt}"
+    return f"{label}: çarpıklık = {s.skew():.3f}, IQR aykırı gözlem = {detect_iqr_outliers(s)['Toplam Aykırı Sayısı']:,}. {clt}"
+
+
+def _normal_approx_text(counts: Dict[str, float]) -> str:
+    """Oran testlerinin normal yaklaşım koşulu: beklenen sayıların tümü ≥ 5."""
+    ok = "SAĞLANIYOR" if min(counts.values()) >= 5 else "SAĞLANMIYOR"
+    return "Normal yaklaşım koşulu (tümü ≥ 5): " + ", ".join(f"{k} = {v:,.1f}" for k, v in counts.items()) + f" → {ok}."
 
 
 def _build_11_steps(
     research_question: str,
     h0_text: str,
-    h1_text: str,
+    ha_text: str,
     alternative: str,
     test_name: str,
     selection_reason: str,
@@ -190,7 +185,7 @@ def _build_11_steps(
     reject_crit = _decide_by_critical(stat, crits, alternative)
     reject_pval = p_value < alpha
     decision_label = "H₀ REDDEDİLİR" if reject_pval else "H₀ REDDEDİLEMEZ"
-    df_txt = f", serbestlik derecesi (df) = {df:.2f}" if df is not None else ""
+    df_txt = f", serbestlik derecesi (df) = {format_df(df)}" if df is not None else ""
     crit_txt = f"±{crits[1]:.4f}" if len(crits) == 2 else f"{crits[0]:.4f}"
 
     alpha_summary_parts = [
@@ -211,8 +206,8 @@ def _build_11_steps(
         },
         {
             "step_no": 2,
-            "title": "Sıfır (H₀) ve Alternatif (H₁) Hipotezlerin Belirlenmesi",
-            "content": f"H₀: {h0_text}\nH₁: {h1_text}",
+            "title": "Sıfır (H₀) ve Alternatif (Hₐ) Hipotezlerin Belirlenmesi",
+            "content": f"H₀: {h0_text}\nHₐ: {ha_text}",
         },
         {
             "step_no": 3,
@@ -239,7 +234,7 @@ def _build_11_steps(
         },
         {
             "step_no": 7,
-            "title": "Test İstatistiğinin Hesaplanması (Manuel Ders Formülü)",
+            "title": "Test İstatistiğinin Hesaplanması (Manuel Formül)",
             "content": f"{formula_calc_text}\nHesaplanan Test İstatistiği: {stat_label} = {stat:.6f}{df_txt}",
         },
         {
@@ -287,7 +282,7 @@ def one_sample_t_test(
     variable_name: str = "Sales",
     research_question: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """Tek örneklem ortalama t-testini ders formülüyle hesaplar."""
+    """Tek örneklem ortalama t-testini formülle hesaplar."""
     arr = np.asarray(pd.Series(sample).dropna(), dtype=float)
     n = len(arr)
     if n < 2:
@@ -303,8 +298,12 @@ def one_sample_t_test(
     alpha_table = build_alpha_decision_table(t_stat, p_value, "t", alternative, df)
 
     alt_symbol = {"two-sided": "≠", "greater": ">", "less": "<"}[alternative]
-    h0_text = f"μ = {mu0:g} ({variable_name} kitle ortalaması {mu0:g} değerine eşittir)"
-    h1_text = f"μ {alt_symbol} {mu0:g}"
+    h0_text = f"μ {H0_SYMBOLS[alternative]} {mu0:g} ({variable_name} kitle ortalaması {mu0:g} " + {
+        "two-sided": "değerine eşittir)",
+        "greater": "değerinden büyük değildir)",
+        "less": "değerinden küçük değildir)",
+    }[alternative]
+    ha_text = f"μ {alt_symbol} {mu0:g}"
 
     rq = research_question or (
         f"Veri setindeki {variable_name} değişkeninin kitle ortalaması {mu0:g} değerinden "
@@ -316,10 +315,12 @@ def one_sample_t_test(
         "kullanılarak Tek Örneklem Ortalama t-Testi seçilmiştir."
     )
     assumptions = (
-        f"1) Nicel ve sürekli ölçüm düzeyi: {variable_name} nicel bir değişkendir.\n"
-        f"2) Gözlemlerin bağımsızlığı: Sipariş satırları farklı işlem kayıtları olarak değerlendirilmiştir (n = {n:,}).\n"
-        f"3) Normallik / CLT: {_shapiro_note(arr, variable_name)}"
+        f"1) Gözlemler bağımsız kabul edilmiştir.\n"
+        f"2) Dağılım: {_shape_text(arr, variable_name)}"
     )
+    if arr.min() >= 0:
+        log_skew = pd.Series(np.log1p(arr)).skew()
+        assumptions += f"\n3) log(1 + x) dönüşümü sonrası çarpıklık = {log_skew:.3f}; test özgün birimlerle yapılmıştır."
     formula_calc = (
         f"Formül: t = (x̄ - μ₀) / (s / √n)\n"
         f"n = {n:,}, x̄ = {x_bar:.4f}, s = {s:.4f}, SE = {se:.6f}, μ₀ = {mu0:g}\n"
@@ -340,7 +341,7 @@ def one_sample_t_test(
     steps = _build_11_steps(
         research_question=rq,
         h0_text=h0_text,
-        h1_text=h1_text,
+        ha_text=ha_text,
         alternative=alternative,
         test_name="Tek Örneklem Ortalama t-Testi (One-Sample T-Test)",
         selection_reason=reason,
@@ -368,7 +369,7 @@ def one_sample_t_test(
         "df": df,
         "p_value": p_value,
         "h0": h0_text,
-        "h1": h1_text,
+        "ha": ha_text,
         "research_question": rq,
         "formula_latex": r"t = \frac{\bar{x} - \mu_0}{s / \sqrt{n}}, \quad df = n - 1",
         "sample_summary": {
@@ -394,10 +395,10 @@ def one_proportion_z_test(
     p0: float,
     alternative: str = "two-sided",
     alpha: float = 0.05,
-    event_label: str = "Yüksek Tutarlı Sipariş (Sales ≥ 200$)",
+    event_label: str = "Yüksek Tutarlı Satır (Sales ≥ 200$)",
     research_question: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """Tek örneklem oran z-testini ders formülüyle (SE₀ = sqrt(p₀(1-p₀)/n)) hesaplar."""
+    """Tek örneklem oran z-testini formülle (σ_p̂ = sqrt(p₀q₀/n)) hesaplar."""
     if n <= 0 or not (0.0 < p0 < 1.0):
         raise ValueError("n > 0 ve 0 < p0 < 1 olmalıdır.")
     if successes < 0 or successes > n:
@@ -412,8 +413,12 @@ def one_proportion_z_test(
     np0 = n * p0
     nq0 = n * (1.0 - p0)
     alt_symbol = {"two-sided": "≠", "greater": ">", "less": "<"}[alternative]
-    h0_text = f"p = {p0:.4g} ({event_label} kitle oranı %{p0*100:.1f} değerine eşittir)"
-    h1_text = f"p {alt_symbol} {p0:.4g}"
+    h0_text = f"p {H0_SYMBOLS[alternative]} {p0:.4g} ({event_label} kitle oranı %{p0*100:.1f} " + {
+        "two-sided": "değerine eşittir)",
+        "greater": "değerinden büyük değildir)",
+        "less": "değerinden küçük değildir)",
+    }[alternative]
+    ha_text = f"p {alt_symbol} {p0:.4g}"
 
     rq = research_question or (
         f"Veri setindeki '{event_label}' oranı %{p0*100:.1f} değerinden "
@@ -424,15 +429,12 @@ def one_proportion_z_test(
         "ile karşılaştırılması amaçlandığından ve normal yaklaşım koşulları sağlandığından Tek Örneklem Oran z-Testi seçilmiştir."
     )
     assumptions = (
-        f"1) İkili (Bernoulli) sonuç yapısı: Her sipariş '{event_label}' koşulunu sağlar veya sağlamaz.\n"
-        f"2) Normal yaklaşım koşulu (n·p₀ ≥ 10 ve n·(1-p₀) ≥ 10): "
-        f"n·p₀ = {np0:.1f} ≥ 10 ve n·(1-p₀) = {nq0:.1f} ≥ 10 → "
-        f"{'SAĞLANIYOR' if (np0 >= 10 and nq0 >= 10) else 'SAĞLANMIYOR'}.\n"
-        f"3) Örneklem büyüklüğü: n = {n:,}, gözlenen başarı = {successes:,} (p̂ = {p_hat:.4f})."
+        f"1) Her gözlem iki sonuçludur ('{event_label}' koşulunu sağlar veya sağlamaz) ve gözlemler bağımsız kabul edilmiştir.\n"
+        f"2) {_normal_approx_text({'n·p₀': np0, 'n·q₀': nq0})}"
     )
     formula_calc = (
-        f"Formül: z = (p̂ - p₀) / √[p₀(1 - p₀) / n]\n"
-        f"x = {successes:,}, n = {n:,}, p̂ = {p_hat:.6f}, p₀ = {p0:.4g}, SE₀ = {se0:.6f}\n"
+        f"Formül: z = (p̂ - p₀) / σ_p̂,  σ_p̂ = √(p₀q₀ / n),  q₀ = 1 - p₀\n"
+        f"x = {successes:,}, n = {n:,}, p̂ = {p_hat:.6f}, p₀ = {p0:.4g}, σ_p̂ = {se0:.6f}\n"
         f"z = ({p_hat:.6f} - {p0:.4g}) / {se0:.6f} = {z_stat:.6f}"
     )
 
@@ -449,7 +451,7 @@ def one_proportion_z_test(
     steps = _build_11_steps(
         research_question=rq,
         h0_text=h0_text,
-        h1_text=h1_text,
+        ha_text=ha_text,
         alternative=alternative,
         test_name="Tek Örneklem Oran z-Testi (One-Proportion Z-Test)",
         selection_reason=reason,
@@ -477,9 +479,9 @@ def one_proportion_z_test(
         "df": None,
         "p_value": p_value,
         "h0": h0_text,
-        "h1": h1_text,
+        "ha": ha_text,
         "research_question": rq,
-        "formula_latex": r"z = \frac{\hat{p} - p_0}{\sqrt{\frac{p_0(1 - p_0)}{n}}}",
+        "formula_latex": r"z = \frac{\hat{p} - p_0}{\sigma_{\hat{p}}}, \quad \sigma_{\hat{p}} = \sqrt{\frac{p_0 q_0}{n}}, \quad q_0 = 1 - p_0",
         "sample_summary": {
             "x": successes,
             "n": n,
@@ -509,12 +511,11 @@ def two_sample_t_test(
     group1_name: str = "Technology",
     group2_name: str = "Furniture",
     alternative: str = "greater",
-    equal_var: bool = False,
     alpha: float = 0.05,
     variable_name: str = "Sales",
     research_question: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """Bağımsız iki örneklem ortalama t-testini (Welch veya Student) ders formülüyle hesaplar."""
+    """Bağımsız iki örneklem ortalama t-testini formülle hesaplar (s₁² ve s₂² ayrı kullanılır)."""
     arr1 = np.asarray(pd.Series(sample1).dropna(), dtype=float)
     arr2 = np.asarray(pd.Series(sample2).dropna(), dtype=float)
     n1, n2 = len(arr1), len(arr2)
@@ -524,85 +525,67 @@ def two_sample_t_test(
     m1, m2 = _manual_mean(arr1), _manual_mean(arr2)
     v1, v2 = _manual_var(arr1), _manual_var(arr2)
     s1, s2 = math.sqrt(v1), math.sqrt(v2)
-    lev_stat, lev_p = levene(arr1, arr2)
 
-    if equal_var:
-        df = float(n1 + n2 - 2)
-        sp2 = ((n1 - 1) * v1 + (n2 - 1) * v2) / df
-        se = math.sqrt(sp2 * (1.0 / n1 + 1.0 / n2))
-        variant_label = "Student (Eşit Varyanslı / Havuzlanmış)"
-        formula_latex = (
-            r"t = \frac{\bar{x}_1 - \bar{x}_2}{\sqrt{s_p^2\left(\frac{1}{n_1} + \frac{1}{n_2}\right)}}, "
-            r"\quad s_p^2 = \frac{(n_1-1)s_1^2 + (n_2-1)s_2^2}{n_1+n_2-2}"
-        )
-        formula_calc = (
-            f"Formül (Student Havuzlanmış): t = (x̄₁ - x̄₂) / √[s_p²(1/n₁ + 1/n₂)]\n"
-            f"Grup 1 ({group1_name}): n₁ = {n1:,}, x̄₁ = {m1:.4f}, s₁ = {s1:.4f}\n"
-            f"Grup 2 ({group2_name}): n₂ = {n2:,}, x̄₂ = {m2:.4f}, s₂ = {s2:.4f}\n"
-            f"s_p² = {sp2:.4f}, SE = {se:.6f}, df = {df:.0f}\n"
-            f"t = ({m1:.4f} - {m2:.4f}) / {se:.6f} = {(m1 - m2) / se:.6f}"
-        )
-    else:
-        se2 = v1 / n1 + v2 / n2
-        se = math.sqrt(se2)
-        df = (se2 ** 2) / (((v1 / n1) ** 2) / (n1 - 1) + ((v2 / n2) ** 2) / (n2 - 1))
-        variant_label = "Welch (Eşit Olmayan Varyanslı)"
-        formula_latex = (
-            r"t = \frac{\bar{x}_1 - \bar{x}_2}{\sqrt{\frac{s_1^2}{n_1} + \frac{s_2^2}{n_2}}}, "
-            r"\quad df = \frac{\left(\frac{s_1^2}{n_1} + \frac{s_2^2}{n_2}\right)^2}"
-            r"{\frac{(s_1^2/n_1)^2}{n_1-1} + \frac{(s_2^2/n_2)^2}{n_2-1}}"
-        )
-        formula_calc = (
-            f"Formül (Welch): t = (x̄₁ - x̄₂) / √(s₁²/n₁ + s₂²/n₂)\n"
-            f"Grup 1 ({group1_name}): n₁ = {n1:,}, x̄₁ = {m1:.4f}, s₁ = {s1:.4f}\n"
-            f"Grup 2 ({group2_name}): n₂ = {n2:,}, x̄₂ = {m2:.4f}, s₂ = {s2:.4f}\n"
-            f"SE = {se:.6f}, Welch-Satterthwaite df = {df:.2f}\n"
-            f"t = ({m1:.4f} - {m2:.4f}) / {se:.6f} = {(m1 - m2) / se:.6f}"
-        )
+    a1, a2 = v1 / n1, v2 / n2
+    se = math.sqrt(a1 + a2)
+    df = (a1 + a2) ** 2 / (a1**2 / (n1 - 1) + a2**2 / (n2 - 1))
+    formula_latex = (
+        r"t = \frac{\bar{x}_1 - \bar{x}_2}{\sqrt{\frac{s_1^2}{n_1} + \frac{s_2^2}{n_2}}}, \quad "
+        r"df = \frac{\left(\frac{s_1^2}{n_1} + \frac{s_2^2}{n_2}\right)^2}"
+        r"{\frac{(s_1^2/n_1)^2}{n_1-1} + \frac{(s_2^2/n_2)^2}{n_2-1}}"
+    )
+    formula_calc = (
+        f"Formül: t = (x̄₁ - x̄₂) / √(s₁²/n₁ + s₂²/n₂),  df = (s₁²/n₁ + s₂²/n₂)² / [(s₁²/n₁)²/(n₁ - 1) + (s₂²/n₂)²/(n₂ - 1)]\n"
+        f"Grup 1 ({group1_name}): n₁ = {n1:,}, x̄₁ = {m1:.4f}, s₁ = {s1:.4f}\n"
+        f"Grup 2 ({group2_name}): n₂ = {n2:,}, x̄₂ = {m2:.4f}, s₂ = {s2:.4f}\n"
+        f"s₁²/n₁ = {a1:.4f}, s₂²/n₂ = {a2:.4f}, SE = {se:.6f}, df = {format_df(df)}\n"
+        f"t = ({m1:.4f} - {m2:.4f}) / {se:.6f} = {(m1 - m2) / se:.6f}"
+    )
 
     t_stat = (m1 - m2) / se
     p_value = _compute_p_value(t_stat, "t", alternative, df)
     alpha_table = build_alpha_decision_table(t_stat, p_value, "t", alternative, df)
 
     alt_symbol = {"two-sided": "≠", "greater": ">", "less": "<"}[alternative]
-    h0_text = f"μ₁ = μ₂ ({group1_name} ve {group2_name} gruplarının ortalama {variable_name} değerleri eşittir)"
-    h1_text = f"μ₁ {alt_symbol} μ₂"
+    h0_text = f"μ₁ {H0_SYMBOLS[alternative]} μ₂ ({group1_name} grubunun ortalama {variable_name} değeri {group2_name} grubununkinden " + {
+        "two-sided": "farklı değildir)",
+        "greater": "yüksek değildir)",
+        "less": "düşük değildir)",
+    }[alternative]
+    ha_text = f"μ₁ {alt_symbol} μ₂"
 
     rq = research_question or (
         f"{group1_name} grubunun ortalama {variable_name} değeri, {group2_name} grubundan "
         f"{'farklı mıdır' if alternative == 'two-sided' else ('daha yüksek midir' if alternative == 'greater' else 'daha düşük müdür')}?"
     )
     reason = (
-        f"Birbirinden bağımsız iki farklı grubun ({group1_name} ve {group2_name}) nicel {variable_name} ortalamaları "
-        f"karşılaştırılmaktadır. Levene varyans homojenliği testi sonucu (F = {lev_stat:.4f}, p = {lev_p:.5f}) "
-        f"{'varyansların eşit olmadığını (p < 0.05)' if lev_p < 0.05 else 'varyans homojenliğinin reddedilemediğini (p ≥ 0.05)'} "
-        f"göstermektedir; test {variant_label} yaklaşımı ile uygulanmıştır."
+        f"Birbirinden bağımsız iki grubun ({group1_name} ve {group2_name}) {variable_name} ortalamaları karşılaştırılmaktadır. "
+        "Kitle standart sapmaları bilinmediği için örneklem varyansları (s₁², s₂²) ile Bağımsız İki Örneklem Ortalama t-Testi seçilmiştir."
     )
     assumptions = (
-        f"1) Bağımsızlık: {group1_name} (n₁ = {n1:,}) ve {group2_name} (n₂ = {n2:,}) ayrı kategori gözlemleridir.\n"
-        f"2) Varyans Homojenliği (Levene Testi): F = {lev_stat:.4f}, p = {lev_p:.6f} "
-        f"({'Varyanslar heterojen → Welch uygun' if lev_p < 0.05 else 'Varyanslar homojen kabul edilebilir'}).\n"
-        f"3) Normallik / CLT:\n"
-        f"   • {_shapiro_note(arr1, group1_name)}\n"
-        f"   • {_shapiro_note(arr2, group2_name)}"
+        f"1) Bağımsızlık: {group1_name} (n₁ = {n1:,}) ve {group2_name} (n₂ = {n2:,}) bağımsız kabul edilmiştir.\n"
+        f"2) Varyanslar: Kitle varyansları bilinmemektedir; iki örneklem varyansı (s₁², s₂²) ayrı ayrı kullanılmıştır.\n"
+        f"3) Dağılım:\n"
+        f"   • {_shape_text(arr1, group1_name)}\n"
+        f"   • {_shape_text(arr2, group2_name)}"
     )
 
     interp_reject = (
-        f"α = {alpha:.2f} anlamlılık düzeyinde H₀ reddedilmiştir (t = {t_stat:.4f}, df = {df:.2f}, p = {p_value:.6f}). "
+        f"α = {alpha:.2f} anlamlılık düzeyinde H₀ reddedilmiştir (t = {t_stat:.4f}, df = {format_df(df)}, p = {p_value:.6f}). "
         f"{group1_name} grubunun ortalaması ({m1:.2f}) ile {group2_name} grubunun ortalaması ({m2:.2f}) arasındaki "
         f"{m1 - m2:+.2f} birimlik fark istatistiksel olarak anlamlıdır."
     )
     interp_fail = (
-        f"α = {alpha:.2f} anlamlılık düzeyinde H₀ reddedilememiştir (t = {t_stat:.4f}, df = {df:.2f}, p = {p_value:.6f}). "
+        f"α = {alpha:.2f} anlamlılık düzeyinde H₀ reddedilememiştir (t = {t_stat:.4f}, df = {format_df(df)}, p = {p_value:.6f}). "
         f"{group1_name} ({m1:.2f}) ve {group2_name} ({m2:.2f}) grupları arasında istatistiksel olarak anlamlı fark bulunamamıştır."
     )
 
     steps = _build_11_steps(
         research_question=rq,
         h0_text=h0_text,
-        h1_text=h1_text,
+        ha_text=ha_text,
         alternative=alternative,
-        test_name=f"Bağımsız İki Örneklem Ortalama t-Testi ({variant_label})",
+        test_name="Bağımsız İki Örneklem Ortalama t-Testi",
         selection_reason=reason,
         assumptions_text=assumptions,
         alpha=alpha,
@@ -619,7 +602,7 @@ def two_sample_t_test(
 
     return {
         "test_key": "two_sample_t",
-        "test_name": f"Bağımsız İki Örneklem t-Testi ({'Student' if equal_var else 'Welch'})",
+        "test_name": "Bağımsız İki Örneklem t-Testi",
         "test_name_en": "Independent Two-Sample T-Test",
         "distribution": "t",
         "alternative": alternative,
@@ -628,7 +611,7 @@ def two_sample_t_test(
         "df": df,
         "p_value": p_value,
         "h0": h0_text,
-        "h1": h1_text,
+        "ha": ha_text,
         "research_question": rq,
         "formula_latex": formula_latex,
         "sample_summary": {
@@ -642,16 +625,12 @@ def two_sample_t_test(
             "std2": s2,
             "diff": m1 - m2,
             "se": se,
-            "equal_var": equal_var,
-            "levene_stat": float(lev_stat),
-            "levene_p": float(lev_p),
         },
         "alpha_table": alpha_table,
         "steps": steps,
         "raw_inputs": {
             "sample1": arr1,
             "sample2": arr2,
-            "equal_var": equal_var,
             "alternative": alternative,
         },
     }
@@ -669,7 +648,7 @@ def paired_t_test(
     alpha: float = 0.05,
     research_question: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """Bağımlı (eşleştirilmiş) iki örneklem ortalama t-testini ders formülüyle hesaplar."""
+    """Bağımlı (eşleştirilmiş) iki örneklem ortalama t-testini formülle hesaplar."""
     paired_df = pd.DataFrame({"after": after_values, "before": before_values}).dropna()
     arr_after = paired_df["after"].to_numpy(dtype=float)
     arr_before = paired_df["before"].to_numpy(dtype=float)
@@ -690,8 +669,12 @@ def paired_t_test(
     m_after = _manual_mean(arr_after)
     m_before = _manual_mean(arr_before)
     alt_symbol = {"two-sided": "≠", "greater": ">", "less": "<"}[alternative]
-    h0_text = f"μ_d = 0 ({after_label} ile {before_label} arasındaki ortalama fark sıfırdır)"
-    h1_text = f"μ_d {alt_symbol} 0 (d = {after_label} - {before_label})"
+    h0_text = f"μ_d {H0_SYMBOLS[alternative]} 0 ({after_label} ile {before_label} arasındaki ortalama fark " + {
+        "two-sided": "sıfırdır)",
+        "greater": "pozitif değildir)",
+        "less": "negatif değildir)",
+    }[alternative]
+    ha_text = f"μ_d {alt_symbol} 0 (d = {after_label} - {before_label})"
 
     rq = research_question or (
         f"Aynı müşteriler için {after_label} ile {before_label} değerleri karşılaştırıldığında ortalama fark "
@@ -699,36 +682,35 @@ def paired_t_test(
     )
     reason = (
         f"Aynı gözlem birimlerinin (ortak Customer ID, n = {n:,} müşteri) iki farklı dönemdeki ölçümleri "
-        "karşılaştırıldığı için gözlemler eşleştirilmiştir (bağımlı). Bu nedenle fark serisi (dᵢ = x₁ᵢ - x₂ᵢ) "
+        "karşılaştırıldığı için gözlemler eşleştirilmiştir (bağımlı). Bu nedenle fark serisi (dᵢ = x_sonra,i - x_önce,i) "
         "üzerinden Bağımlı İki Örneklem Ortalama t-Testi uygulanmıştır."
     )
     assumptions = (
-        f"1) Eşleştirilmiş gözlemler: Her satır aynı müşterinin iki dönemdeki ölçümünü temsil eder (n = {n:,} çift).\n"
-        f"2) Fark değişkeni (d = {after_label} - {before_label}) nicel ve süreklidir.\n"
-        f"3) Farkların Normalliği / CLT: {_shapiro_note(diffs, 'Fark Serisi (d)')}"
+        f"1) Her çift aynı müşterinin iki dönemdeki ölçümüdür; müşteriler birbirinden bağımsız kabul edilmiştir (n = {n:,} çift).\n"
+        f"2) Dağılım: {_shape_text(diffs, 'Fark serisi (d)')}"
     )
     formula_calc = (
-        f"Formül: t = d̄ / (s_d / √n),  dᵢ = x_sonra,i - x_önce,i\n"
+        f"Formül: t = (x̄_d - μ_d,0) / (s_d / √n),  μ_d,0 = 0,   dᵢ = x_sonra,i - x_önce,i\n"
         f"n = {n:,}, x̄_sonra = {m_after:.4f}, x̄_önce = {m_before:.4f}\n"
-        f"d̄ = {d_bar:.4f}, s_d = {sd:.4f}, SE_d = {se_d:.6f}, df = {df:.0f}\n"
+        f"x̄_d = {d_bar:.4f}, s_d = {sd:.4f}, SE_d = {se_d:.6f}, df = {df:.0f}\n"
         f"t = {d_bar:.4f} / ({sd:.4f} / √{n}) = {t_stat:.6f}"
     )
 
     interp_reject = (
         f"α = {alpha:.2f} anlamlılık düzeyinde H₀ reddedilmiştir (t = {t_stat:.4f}, df = {int(df)}, p = {p_value:.6f}). "
         f"Aynı müşteriler için {after_label} ortalaması ({m_after:.2f}) ile {before_label} ortalaması ({m_before:.2f}) "
-        f"arasındaki d̄ = {d_bar:+.2f} farkı istatistiksel olarak anlamlıdır."
+        f"arasındaki x̄_d = {d_bar:+.2f} farkı istatistiksel olarak anlamlıdır."
     )
     interp_fail = (
         f"α = {alpha:.2f} anlamlılık düzeyinde H₀ reddedilememiştir (t = {t_stat:.4f}, df = {int(df)}, p = {p_value:.6f}). "
-        f"Ortalama fark d̄ = {d_bar:+.2f} gözlemlenmiş olsa da bu değişim α = {alpha:.2f} düzeyinde istatistiksel "
+        f"Ortalama fark x̄_d = {d_bar:+.2f} gözlemlenmiş olsa da bu değişim α = {alpha:.2f} düzeyinde istatistiksel "
         "olarak anlamlı bulunmamıştır."
     )
 
     steps = _build_11_steps(
         research_question=rq,
         h0_text=h0_text,
-        h1_text=h1_text,
+        ha_text=ha_text,
         alternative=alternative,
         test_name="Bağımlı İki Örneklem Ortalama t-Testi (Paired-Sample T-Test)",
         selection_reason=reason,
@@ -756,9 +738,9 @@ def paired_t_test(
         "df": df,
         "p_value": p_value,
         "h0": h0_text,
-        "h1": h1_text,
+        "ha": ha_text,
         "research_question": rq,
-        "formula_latex": r"t = \frac{\bar{d}}{s_d / \sqrt{n}}, \quad d_i = x_{1i} - x_{2i}, \quad df = n - 1",
+        "formula_latex": r"t = \frac{\bar{x}_d - \mu_{d,0}}{s_d / \sqrt{n}}, \quad d_i = x_{i,\text{sonra}} - x_{i,\text{önce}}, \quad df = n - 1",
         "sample_summary": {
             "n_pairs": n,
             "after_label": after_label,
@@ -789,7 +771,7 @@ def two_proportion_z_test(
     n2: int,
     group1_name: str = "Corporate",
     group2_name: str = "Consumer",
-    event_label: str = "Hızlı Teslimat (Ship Days ≤ 2 gün)",
+    event_label: str = "Hızlı Kargolama (Ship Days ≤ 2 gün)",
     alternative: str = "less",
     alpha: float = 0.05,
     research_question: Optional[str] = None,
@@ -811,13 +793,13 @@ def two_proportion_z_test(
     p_value = _compute_p_value(z_stat, "z", alternative)
     alpha_table = build_alpha_decision_table(z_stat, p_value, "z", alternative)
 
-    c1_s, c1_f = n1 * p_pool, n1 * (1.0 - p_pool)
-    c2_s, c2_f = n2 * p_pool, n2 * (1.0 - p_pool)
-    cond_ok = min(c1_s, c1_f, c2_s, c2_f) >= 10
-
     alt_symbol = {"two-sided": "≠", "greater": ">", "less": "<"}[alternative]
-    h0_text = f"p₁ = p₂ ({group1_name} ve {group2_name} gruplarında '{event_label}' oranları eşittir)"
-    h1_text = f"p₁ {alt_symbol} p₂"
+    h0_text = f"p₁ {H0_SYMBOLS[alternative]} p₂ ({group1_name} grubunun '{event_label}' oranı {group2_name} grubununkinden " + {
+        "two-sided": "farklı değildir)",
+        "greater": "yüksek değildir)",
+        "less": "düşük değildir)",
+    }[alternative]
+    ha_text = f"p₁ {alt_symbol} p₂"
 
     rq = research_question or (
         f"{group1_name} grubundaki '{event_label}' oranı, {group2_name} grubundaki orandan "
@@ -828,17 +810,21 @@ def two_proportion_z_test(
         "gerçekleşme oranları karşılaştırıldığından ve havuzlanmış normal yaklaşım koşulları sağlandığından "
         "İki Örneklem Oran z-Testi seçilmiştir."
     )
+    counts = {
+        "n₁·p_c": n1 * p_pool,
+        "n₂·p_c": n2 * p_pool,
+        "n₁·(1 - p_c)": n1 * (1.0 - p_pool),
+        "n₂·(1 - p_c)": n2 * (1.0 - p_pool),
+    }
     assumptions = (
-        f"1) Bağımsız iki örneklem: {group1_name} (n₁ = {n1:,}) ve {group2_name} (n₂ = {n2:,}) ayrı segmentlerdir.\n"
-        f"2) Havuzlanmış oran (p̂ = {p_pool:.4f}) altında beklenen başarı/başarısızlık sayıları ≥ 10:\n"
-        f"   • n₁·p̂ = {c1_s:.1f}, n₁·(1-p̂) = {c1_f:.1f}\n"
-        f"   • n₂·p̂ = {c2_s:.1f}, n₂·(1-p̂) = {c2_f:.1f} → {'SAĞLANIYOR' if cond_ok else 'SAĞLANMIYOR'}."
+        f"1) {group1_name} (n₁ = {n1:,}) ve {group2_name} (n₂ = {n2:,}) bağımsız kabul edilmiştir.\n"
+        f"2) Ortak oran p_c = {p_pool:.4f}. {_normal_approx_text(counts)}"
     )
     formula_calc = (
-        f"Formül: z = (p̂₁ - p̂₂) / √[p̂(1 - p̂)(1/n₁ + 1/n₂)],  p̂ = (x₁ + x₂) / (n₁ + n₂)\n"
+        f"Formül: z = (p̂₁ - p̂₂) / √[p_c(1 - p_c)(1/n₁ + 1/n₂)],  p_c = (x₁ + x₂) / (n₁ + n₂)\n"
         f"Grup 1 ({group1_name}): x₁ = {x1:,}, n₁ = {n1:,}, p̂₁ = {p1:.6f}\n"
         f"Grup 2 ({group2_name}): x₂ = {x2:,}, n₂ = {n2:,}, p̂₂ = {p2:.6f}\n"
-        f"Havuzlanmış p̂ = {p_pool:.6f}, SE = {se:.6f}\n"
+        f"Havuzlanmış p_c = {p_pool:.6f}, SE = {se:.6f}\n"
         f"z = ({p1:.6f} - {p2:.6f}) / {se:.6f} = {z_stat:.6f}"
     )
 
@@ -857,7 +843,7 @@ def two_proportion_z_test(
     steps = _build_11_steps(
         research_question=rq,
         h0_text=h0_text,
-        h1_text=h1_text,
+        ha_text=ha_text,
         alternative=alternative,
         test_name="İki Örneklem Oran z-Testi (Two-Proportion Z-Test)",
         selection_reason=reason,
@@ -885,11 +871,11 @@ def two_proportion_z_test(
         "df": None,
         "p_value": p_value,
         "h0": h0_text,
-        "h1": h1_text,
+        "ha": ha_text,
         "research_question": rq,
         "formula_latex": (
-            r"z = \frac{\hat{p}_1 - \hat{p}_2}{\sqrt{\hat{p}(1-\hat{p})\left(\frac{1}{n_1}+\frac{1}{n_2}\right)}}, "
-            r"\quad \hat{p} = \frac{x_1 + x_2}{n_1 + n_2}"
+            r"z = \frac{\hat{p}_1 - \hat{p}_2}{\sqrt{p_c(1-p_c)\left(\frac{1}{n_1}+\frac{1}{n_2}\right)}}, "
+            r"\quad p_c = \frac{x_1 + x_2}{n_1 + n_2}"
         ),
         "sample_summary": {
             "group1": group1_name,
@@ -935,6 +921,55 @@ def prepare_paired_customer_sales(
     return paired
 
 
+def one_row_per_order(df: pd.DataFrame) -> pd.DataFrame:
+    """Her siparişten (Order ID) dosyadaki ilk satırı alır; sipariş düzeyindeki değişkenler için gözlem birimidir."""
+    return df.drop_duplicates("Order ID")
+
+
+def paired_coverage(df: pd.DataFrame, year_before: int = 2017, year_after: int = 2018) -> Dict[str, int]:
+    """T4 eşleştirmesine giren ve dışarıda kalan müşteri sayılarını döndürür."""
+    before = set(df.loc[df["Order Year"] == year_before, "Customer ID"])
+    after = set(df.loc[df["Order Year"] == year_after, "Customer ID"])
+    return {
+        "before": len(before),
+        "after": len(after),
+        "both": len(before & after),
+        "either": len(before | after),
+        "excluded": len(before ^ after),
+    }
+
+
+def _add_unit_note(res: Dict[str, Any], note: str) -> None:
+    """Varsayım adımının (5. adım) başına gözlem birimini ekler."""
+    step = res["steps"][4]
+    step["content"] = f"Gözlem birimi: {note}\n{step['content']}"
+
+
+# Hataların test bağlamındaki anlamı: (I. Tip Hata, II. Tip Hata)
+ERROR_MEANINGS = {
+    "one_sample_t": (
+        "Ortalama satır tutarı gerçekte 220 dolarken farklı olduğu sonucuna varmak",
+        "Ortalama gerçekte 220 dolardan farklıyken bunu gösterememek",
+    ),
+    "one_prop_z": (
+        "Yüksek tutarlı satır oranı gerçekte %25 iken farklı olduğu sonucuna varmak",
+        "Oran gerçekte %25'ten farklıyken bunu gösterememek",
+    ),
+    "two_sample_t": (
+        "Teknoloji ortalaması gerçekte daha yüksek değilken yüksek olduğu sonucuna varmak",
+        "Teknoloji ortalaması gerçekte daha yüksekken bunu gösterememek",
+    ),
+    "paired_t": (
+        "Müşteri harcaması gerçekte artmamışken arttığı sonucuna varmak",
+        "Harcama gerçekte artmışken bunu gösterememek",
+    ),
+    "two_prop_z": (
+        "Kurumsal hızlı kargolama oranı gerçekte daha düşük değilken düşük olduğu sonucuna varmak",
+        "Kurumsal oran gerçekte daha düşükken bunu gösterememek",
+    ),
+}
+
+
 def run_all_default_tests(
     df: pd.DataFrame,
     alpha: float = 0.05,
@@ -947,7 +982,7 @@ def run_all_default_tests(
         alternative="two-sided",
         alpha=alpha,
         variable_name="Sales ($)",
-        research_question="Mağaza siparişlerinin ortalama satış tutarı (Sales) 220 dolardan anlamlı düzeyde farklı mıdır?",
+        research_question="Sipariş satırlarının ortalama satış tutarı (Sales) 220 dolardan anlamlı düzeyde farklı mıdır?",
     )
 
     # 2) Tek Örneklem Oran z-Testi (Çift Yönlü)
@@ -958,11 +993,11 @@ def run_all_default_tests(
         p0=0.25,
         alternative="two-sided",
         alpha=alpha,
-        event_label="Yüksek Tutarlı Sipariş (Sales ≥ 200$)",
-        research_question="200 dolar ve üzeri yüksek tutarlı siparişlerin toplam siparişler içindeki oranı %25'ten anlamlı düzeyde farklı mıdır?",
+        event_label="Yüksek Tutarlı Satır (Sales ≥ 200$)",
+        research_question="200 dolar ve üzeri yüksek tutarlı satırların tüm sipariş satırları içindeki oranı %25'ten anlamlı düzeyde farklı mıdır?",
     )
 
-    # 3) Bağımsız İki Örneklem Ortalama t-Testi - Welch (Tek Yönlü - Sağ Kuyruk)
+    # 3) Bağımsız İki Örneklem Ortalama t-Testi (Tek Yönlü - Sağ Kuyruk)
     tech_sales = df.loc[df["Category"] == "Technology", "Sales"]
     furn_sales = df.loc[df["Category"] == "Furniture", "Sales"]
     res_2t = two_sample_t_test(
@@ -971,10 +1006,9 @@ def run_all_default_tests(
         group1_name="Technology",
         group2_name="Furniture",
         alternative="greater",
-        equal_var=False,
         alpha=alpha,
         variable_name="Sales ($)",
-        research_question="Teknoloji (Technology) kategorisindeki siparişlerin ortalama satış tutarı, Mobilya (Furniture) kategorisinden anlamlı düzeyde daha yüksek midir?",
+        research_question="Teknoloji (Technology) kategorisindeki sipariş satırlarının ortalama tutarı, Mobilya (Furniture) kategorisindekinden anlamlı düzeyde daha yüksek midir?",
     )
 
     # 4) Bağımlı İki Örneklem Ortalama t-Testi (Tek Yönlü - Sağ Kuyruk)
@@ -990,8 +1024,10 @@ def run_all_default_tests(
     )
 
     # 5) İki Örneklem Oran z-Testi (Tek Yönlü - Sol Kuyruk)
-    corp_df = df[df["Segment"] == "Corporate"]
-    cons_df = df[df["Segment"] == "Consumer"]
+    # Ship Days aynı siparişin bütün satırlarında aynıdır; bu yüzden gözlem birimi satır değil sipariştir
+    orders = one_row_per_order(df)
+    corp_df = orders[orders["Segment"] == "Corporate"]
+    cons_df = orders[orders["Segment"] == "Consumer"]
     res_2p = two_proportion_z_test(
         x1=int((corp_df["Ship Days"] <= 2).sum()),
         n1=len(corp_df),
@@ -999,11 +1035,16 @@ def run_all_default_tests(
         n2=len(cons_df),
         group1_name="Corporate",
         group2_name="Consumer",
-        event_label="Hızlı Teslimat (Ship Days ≤ 2 gün)",
+        event_label="Hızlı Kargolama (Ship Days ≤ 2 gün)",
         alternative="less",
         alpha=alpha,
-        research_question="Kurumsal (Corporate) segmentteki hızlı teslimat (≤ 2 gün) oranı, Bireysel (Consumer) segmentindeki orandan anlamlı düzeyde daha düşük müdür?",
+        research_question="Kurumsal (Corporate) segmentte 2 gün içinde kargoya verilen siparişlerin oranı, Bireysel (Consumer) segmentindeki orandan anlamlı düzeyde daha düşük müdür?",
     )
+
+    for res in (res_1t, res_1p, res_2t):
+        _add_unit_note(res, "sipariş satırı. Aynı siparişin satırları ilişkili olabilir; gözlem birimi kontrolü ayrıca yapılmıştır.")
+    _add_unit_note(res_paired, "iki yılda da alışveriş yapan müşteri.")
+    _add_unit_note(res_2p, "sipariş. Her Order ID bir kez sayılmıştır.")
 
     return {
         "one_sample_t": res_1t,
@@ -1032,12 +1073,69 @@ def build_combined_alpha_summary(
                 "Yön": ALT_LABELS_TR[res["alternative"]],
                 "Dağılım": res["distribution"].upper(),
                 "Test İstatistiği": round(res["statistic"], 4),
-                "df": "-" if res["df"] is None else f"{res['df']:.2f}",
+                "df": "-" if res["df"] is None else format_df(res["df"]),
                 "p-değeri": round(res["p_value"], 6),
                 **decisions,
                 "α Duyarlılığı": "Karar Değişiyor" if len(unique_decisions) > 1 else "Karar Sabit",
             }
         )
+    return pd.DataFrame(rows)
+
+
+def build_unit_check(df: pd.DataFrame, results: Dict[str, Dict[str, Any]]) -> pd.DataFrame:
+    """Testleri farklı gözlem birimiyle tekrarlar ve ana analizle yan yana gösterir."""
+    orders = one_row_per_order(df)
+    by_cat = {cat: orders.loc[orders["Category"] == cat, "Sales"] for cat in ("Technology", "Furniture")}
+    seg = {name: df.loc[df["Segment"] == name, "Ship Days"] <= 2 for name in ("Corporate", "Consumer")}
+    totals = (
+        df[df["Order Year"].isin([2017, 2018])]
+        .pivot_table(index="Customer ID", columns="Order Year", values="Sales", aggfunc="sum")
+        .fillna(0.0)
+    )
+    checks = {
+        "one_sample_t": one_sample_t_test(orders["Sales"], mu0=220.0, alternative="two-sided"),
+        "one_prop_z": one_proportion_z_test(
+            successes=int((orders["Sales"] >= 200.0).sum()), n=len(orders), p0=0.25, alternative="two-sided"
+        ),
+        "two_sample_t": two_sample_t_test(by_cat["Technology"], by_cat["Furniture"], alternative="greater"),
+        "paired_t": paired_t_test(totals[2018], totals[2017], alternative="greater"),
+        "two_prop_z": two_proportion_z_test(
+            x1=int(seg["Corporate"].sum()),
+            n1=len(seg["Corporate"]),
+            x2=int(seg["Consumer"].sum()),
+            n2=len(seg["Consumer"]),
+            alternative="less",
+        ),
+    }
+    units = {
+        "one_sample_t": ("Sipariş satırı", "Sipariş başına ilk satır"),
+        "one_prop_z": ("Sipariş satırı", "Sipariş başına ilk satır"),
+        "two_sample_t": ("Sipariş satırı", "Sipariş başına ilk satır"),
+        "paired_t": ("İki yılda da alışveriş yapan müşteri", "Tüm müşteriler (alışverişsiz yıl = 0)"),
+        "two_prop_z": ("Sipariş", "Sipariş satırı"),
+    }
+
+    def size(res: Dict[str, Any]) -> str:
+        s = res["sample_summary"]
+        if "n1" in s:
+            return f"{s['n1']:,} + {s['n2']:,}"
+        return f"{s.get('n', s.get('n_pairs')):,}"
+
+    rows: List[Dict[str, Any]] = []
+    for no, key in enumerate(units, start=1):
+        for role, unit, res in zip(("Ana analiz", "Kontrol"), units[key], (results[key], checks[key])):
+            decisions = {f"α = {r['Alpha (α)']:.2f}": r["p-değeri Kararı"] for _, r in res["alpha_table"].iterrows()}
+            rows.append(
+                {
+                    "Test": f"T{no}",
+                    "Rol": role,
+                    "Gözlem Birimi": unit,
+                    "n": size(res),
+                    "Test İstatistiği": round(res["statistic"], 4),
+                    "p-değeri": round(res["p_value"], 6),
+                    **decisions,
+                }
+            )
     return pd.DataFrame(rows)
 
 
