@@ -926,7 +926,7 @@ def build_report(output_pdf: Path = PDF_OUTPUT_PATH) -> Path:
         make_styled_table(
             headers=["Test Adı", "Yön", "Tip", "Stat", "df", "p-Değeri", "α = 0.01", "α = 0.05", "α = 0.10", "α Etkisi"],
             rows=alpha_rows,
-            col_widths=[W * 0.20, W * 0.09, W * 0.045, W * 0.085, W * 0.085, W * 0.10, W * 0.09, W * 0.09, W * 0.09, W * 0.125],
+            col_widths=[W * 0.20, W * 0.09, W * 0.045, W * 0.085, W * 0.085, W * 0.10, W * 0.09, W * 0.09, W * 0.09, W * 0.11],
             styles=styles,
             alignments=["B", "C", "C", "R", "R", "R", "C", "C", "C", "C"],
             highlight_decision_cols=[6, 7, 8],
