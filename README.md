@@ -42,10 +42,17 @@ pip install -r requirements.txt
 ### 1. Streamlit Arayüzü
 
 ```powershell
+cd <proje_klasoru>
+streamlit run app.py
+```
+
+```bash
+cd <proje_klasoru>
 streamlit run app.py
 ```
 
 Arayüz 4 ana sekmeden oluşur:
+
 - **Veri & Betimsel:** Veri kaynağı bilgisi, ön işleme adımları, eksik/aykırı değer analizi, nicel betimsel istatistikler, kovaryans matrisi ve kategorik özetler.
 - **Test Seçimi:** 5 zorunlu hipotez testinden birini seçip varsayılan proje senaryosunu veya özel parametreleri çalıştırma, 11 adımlık çıktı, $\alpha$ karar tablosu, kütüphane doğrulaması ve teorik dağılım grafiği.
 - **Alpha Karşılaştırma:** Tüm 5 testin $\alpha \in \{0.01, 0.05, 0.10\}$ karar matrisi, anlamlılık düzeyi değişiminin etkisi ve manuel vs. `scipy`/`statsmodels` doğrulama tablosu.
@@ -73,7 +80,8 @@ PDF, üretilen `.docx` dosyasından Word ile dışa aktarılır.
 ## Veri Kaynağı Notu
 
 `src/preprocess.py` içindeki `resolve_data_path()` fonksiyonu veri dosyasını şu sırayla arar:
-1. Verildiyse özel yol (`filepath` parametresi veya Streamlit kenar çubuğundaki *Özel CSV Yolu* alanı)
+
+1. Verildiyse özel yol (`filepath` parametresi veya Streamlit kenar çubuğundaki _Özel CSV Yolu_ alanı)
 2. `data/train.csv`
 3. `train.csv`
 
@@ -81,13 +89,13 @@ Veri `pd.read_csv(..., parse_dates=["Order Date", "Ship Date"], dayfirst=True)` 
 
 ## Uygulanan 5 Zorunlu Hipotez Testi
 
-| # | Test | Yön | Varsayılan Araştırma Sorusu |
-|---|---|---|---|
-| 1 | Tek Örneklem Ortalama t-Testi | Çift Yönlü | Sipariş satırlarının ortalama tutarı (`Sales`) 220 dolardan farklı mıdır? |
-| 2 | Tek Örneklem Oran z-Testi | Çift Yönlü | Yüksek tutarlı satırların (`Sales ≥ 200$`) oranı %25'ten farklı mıdır? |
-| 3 | Bağımsız İki Örneklem t-Testi | Tek Yönlü (Sağ) | `Technology` satırlarının ortalama tutarı `Furniture` satırlarından yüksek midir? |
-| 4 | Bağımlı İki Örneklem t-Testi | Tek Yönlü (Sağ) | 2017 ve 2018'de alışveriş yapan aynı müşterilerin (`n = 552`) yıllık toplam harcaması 2018'de artmış mıdır? |
-| 5 | İki Örneklem Oran z-Testi | Tek Yönlü (Sol) | 2 gün içinde kargoya verilen siparişlerin (`Ship Days ≤ 2`) oranı `Corporate` segmentinde `Consumer` segmentinden düşük müdür? (gözlem birimi: sipariş) |
+| #   | Test                          | Yön             | Varsayılan Araştırma Sorusu                                                                                                                             |
+| --- | ----------------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Tek Örneklem Ortalama t-Testi | Çift Yönlü      | Sipariş satırlarının ortalama tutarı (`Sales`) 220 dolardan farklı mıdır?                                                                               |
+| 2   | Tek Örneklem Oran z-Testi     | Çift Yönlü      | Yüksek tutarlı satırların (`Sales ≥ 200$`) oranı %25'ten farklı mıdır?                                                                                  |
+| 3   | Bağımsız İki Örneklem t-Testi | Tek Yönlü (Sağ) | `Technology` satırlarının ortalama tutarı `Furniture` satırlarından yüksek midir?                                                                       |
+| 4   | Bağımlı İki Örneklem t-Testi  | Tek Yönlü (Sağ) | 2017 ve 2018'de alışveriş yapan aynı müşterilerin (`n = 552`) yıllık toplam harcaması 2018'de artmış mıdır?                                             |
+| 5   | İki Örneklem Oran z-Testi     | Tek Yönlü (Sol) | 2 gün içinde kargoya verilen siparişlerin (`Ship Days ≤ 2`) oranı `Corporate` segmentinde `Consumer` segmentinden düşük müdür? (gözlem birimi: sipariş) |
 
 ## Veri Seti Kaynağı
 
